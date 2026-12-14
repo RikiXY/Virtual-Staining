@@ -195,6 +195,7 @@ def test_trainer_runs_from_loaders_and_run_layout_without_session(
     assert len(layout.epochs_csv.read_text(encoding="utf-8").splitlines()) == 3
     assert sorted(path.name for path in layout.checkpoints_dir.iterdir()) == [
         "best.json",
+        "catalog.json",
         "ep000.pth",
         "ep001.pth",
     ]

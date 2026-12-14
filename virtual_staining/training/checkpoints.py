@@ -13,7 +13,10 @@ from virtual_staining.checkpoint_contract import (
     read_checkpoint,
     validate_checkpoint,
 )
-from virtual_staining.checkpoint_selection import latest_checkpoint_path
+from virtual_staining.checkpoint_selection import (
+    checkpoint_entries,
+    latest_checkpoint_path,
+)
 from virtual_staining.training.runtime import TrainingMethodRuntime
 
 logger = logging.getLogger(__name__)
@@ -90,3 +93,13 @@ class MethodCheckpointManager:
 
     def latest(self) -> Path | None:
         return latest_checkpoint_path(self.checkpoints_dir)
+
+    def truncate(self, *, resume_at: int) -> None:
+        """Remove checkpoints from resume_at onwards."""
+        if resume_at < 0:
+            raise ValueError("resume_at must be non-negative")
+
+        for epoch, path in checkpoint_entries(self.checkpoints_dir):
+            if epoch >= resume_at:
+                path.unlink()
+                logger.info("Removed checkpoint: %s", path)

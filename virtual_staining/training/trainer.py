@@ -12,6 +12,7 @@ import torch
 
 from virtual_staining.checkpoint_selection import (
     load_best_checkpoint_record,
+    truncate_checkpoint_selection,
     update_checkpoint_selection,
 )
 from virtual_staining.config.training import TrainingConfig
@@ -19,7 +20,10 @@ from virtual_staining.experiment.run_layout import RunLayout
 from virtual_staining.training.checkpoints import MethodCheckpointManager
 from virtual_staining.training.helpers import TrainingEpochAccumulator, dataset_len
 from virtual_staining.training.history import TrainingHistory
-from virtual_staining.training.preview import ValidationPreviewSink
+from virtual_staining.training.preview import (
+    ValidationPreviewSink,
+    truncate_validation_previews,
+)
 from virtual_staining.training.progress import (
     ProgressEstimate,
     ProgressReporter,
@@ -126,6 +130,15 @@ class Trainer:
         seed: int,
         start_epoch: int = 0,
     ) -> TrainingResult:
+        if start_epoch == 0 and (
+            self._checkpoints.latest() is not None
+            or self._run_paths.epochs_csv.exists()
+            or self._run_paths.checkpoint_selection.exists()
+            or (self._checkpoints_dir / "catalog.json").exists()
+        ):
+            raise FileExistsError(
+                "Training artifacts already exist. Resume training or use a new run directory."
+            )
         start_time = time.monotonic()
         self._prepare_run_directories()
         self._clear_training_outputs()
@@ -233,6 +246,15 @@ class Trainer:
                 final_epoch=max(start_epoch, self.config.epochs) - 1,
             )
             if start_epoch > 0:
+                truncate_checkpoint_selection(
+                    self._checkpoints_dir,
+                    resume_at=start_epoch,
+                )
+                self._checkpoints.truncate(resume_at=start_epoch)
+                truncate_validation_previews(
+                    self._output_val_dir,
+                    resume_at=start_epoch,
+                )
                 self._sync_best_checkpoint(session)
 
             for epoch in range(start_epoch, self.config.epochs):

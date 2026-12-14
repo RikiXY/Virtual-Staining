@@ -195,7 +195,7 @@ def _run(
     val_losses: Sequence[Any] = (),
     clock: _Clock | None = None,
     scheduler: LearningRateSchedulerConfig | None = None,
-    resume: bool = False,
+    resume: str | None = None,
 ) -> tuple[TrainingResult, list[ProgressUpdate], _FakeMethod, RunLayout]:
     project = ProjectConfig(
         dataset_root=tmp_path / "dataset",
@@ -219,7 +219,7 @@ def _run(
         config_hash="sha256:test",
         progress_reporter=updates.append,
     )
-    start_epoch = trainer.resume("latest") if resume else 0
+    start_epoch = trainer.resume(resume) if resume is not None else 0
     return trainer.train(seed=0, start_epoch=start_epoch), updates, method, paths
 
 
@@ -605,7 +605,7 @@ def test_resume_does_not_reuse_previous_execution_publication(
         resume="latest",
         early_stopping=early,
     )
-    result, updates, method, _ = _run(tmp_path, training, val_losses=[2.0, 3.0], resume=True)
+    result, updates, method, _ = _run(tmp_path, training, val_losses=[2.0, 3.0], resume="latest")
     assert saved_epochs == ([1, 2] if new_epochs else [])
     assert result.final_epoch == (2 if new_epochs else 0)
     assert result.stopped_early == (new_epochs and early_stop)
@@ -752,3 +752,60 @@ def test_final_reuse_keeps_independent_metric_rankings(
     assert {
         name: [r["epoch"] for r in metric["records"]] for name, metric in catalog["metrics"].items()
     } == {"loss_G_val": [0], "val_ssim": [2]}
+
+
+def test_resume_from_older_checkpoint(tmp_path: Path) -> None:
+    _, _, _, paths = _run(
+        tmp_path,
+        _training(epochs=5, checkpoint_top_k=2),
+        val_losses=[0.7, 0.5, 0.8, 0.1, 0.2],
+    )
+
+    retained = (paths.checkpoints_dir / "ep001.pth").read_bytes()
+
+    result, _, _, _ = _run(
+        tmp_path,
+        _training(
+            epochs=3,
+            checkpoint_top_k=2,
+            resume="ep001.pth",
+        ),
+        val_losses=[0.9],
+        resume="ep001.pth",
+    )
+
+    assert result.final_epoch == 2
+
+    assert sorted(path.name for path in paths.checkpoints_dir.glob("ep*.pth")) == [
+        "ep000.pth",
+        "ep001.pth",
+        "ep002.pth",
+    ]
+
+    assert (paths.checkpoints_dir / "ep001.pth").read_bytes() == retained
+
+    assert result.best_checkpoint_path == paths.checkpoints_dir / "ep001.pth"
+
+    assert [int(row["epoch"]) for row in _rows(paths)] == [0, 1, 2]
+
+    catalog = json.loads((paths.checkpoints_dir / "catalog.json").read_text())
+    records = catalog["metrics"]["loss_G_val"]["records"]
+
+    assert [record["epoch"] for record in records] == [0, 1, 2]
+    assert [record["metric_value"] for record in records] == [0.7, 0.5, 0.9]
+
+
+def test_fresh_training_rejects_existing_training_artifacts(
+    tmp_path: Path,
+) -> None:
+    _, _, _, paths = _run(tmp_path, _training())
+
+    history = paths.epochs_csv.read_bytes()
+    checkpoint = paths.checkpoints_dir / "ep002.pth"
+    original = checkpoint.read_bytes()
+
+    with pytest.raises(FileExistsError, match="Training artifacts already exist"):
+        _run(tmp_path, _training())
+
+    assert paths.epochs_csv.read_bytes() == history
+    assert checkpoint.read_bytes() == original

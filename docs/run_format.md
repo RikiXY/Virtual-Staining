@@ -99,6 +99,7 @@ local_workspace/results/<run_name>/
 ├── checkpoints/
 │   ├── ep010.pth
 │   ├── ep020.pth
+│   ├── catalog.json
 │   └── best.json
 ├── artifacts/
 │   ├── output_train/
@@ -428,8 +429,34 @@ and torch RNG, DataLoader shuffling and worker RNG, and augmentation RNG are **n
 checkpointed, so a resumed run is not guaranteed to reproduce the stochastic
 trajectory of an uninterrupted run.
 
+Resuming training from an earlier checkpoint performs a destructive
+rollback of the run. Checkpoints, training history, catalog records
+and validation previews belonging to subsequent epochs are removed.
+The checkpoint ranking is regenerated from the retained catalog.
+
+Inference and evaluation outputs are preserved as historical
+artifacts and may not represent the current training trajectory.
+
+Rollback is not transactional across all artifacts. Back up the run
+before rolling back if the previous trajectory must be preserved.
+
 A failed or interrupted save never exposes partial checkpoint bytes or replaces an
 existing checkpoint. Selection considers only successfully published checkpoints.
+
+### `checkpoints/catalog.json`
+
+Complete checkpoint selection catalog (schema version 1).
+It stores all checkpointed validation candidates per metric,
+including their epoch, checkpoint path, metric value, ranking
+mode and optional provenance.
+
+Unlike `best.json`, the catalog is not truncated to the top-K
+candidates. It is the source of truth used to regenerate
+the ranked selection.
+
+Existing runs with `best.json` but without `catalog.json`
+cannot resume training, because their complete selection
+history is unavailable.
 
 ### `checkpoints/best.json`
 
@@ -446,6 +473,8 @@ Inference can use `checkpoint_policy: best` with `checkpoint_metric` to load
 rank 1 for that metric. `checkpoint_policy: top_k` additionally uses
 `checkpoint_rank`.
 Checkpoint files are not deleted by this metadata record.
+
+The ranking is regenerated from `catalog.json` after each selection update and rollback.
 
 ### Generated images
 

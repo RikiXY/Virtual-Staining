@@ -10,6 +10,7 @@ from virtual_staining.checkpoint_selection import (
     latest_checkpoint_path,
     load_best_checkpoint_record,
     resolve_checkpoint_path,
+    truncate_checkpoint_selection,
     update_checkpoint_selection,
 )
 
@@ -92,6 +93,13 @@ def test_top_k_truncates_and_reassigns_contiguous_ranks(tmp_path: Path) -> None:
 
     records = _payload(tmp_path)["metrics"]["val_ssim"]["records"]
     assert [(record["epoch"], record["rank"]) for record in records] == [(2, 1), (3, 2)]
+
+    catalog = json.loads((tmp_path / "catalog.json").read_text(encoding="utf-8"))
+
+    records = catalog["metrics"]["val_ssim"]["records"]
+
+    assert [record["epoch"] for record in records] == [1, 2, 3, 4]
+    assert all("rank" not in record for record in records)
 
 
 def test_update_prunes_stale_checkpoint_records(tmp_path: Path) -> None:
@@ -255,3 +263,43 @@ def test_non_finite_metric_is_rejected_before_writing(tmp_path: Path, value: flo
     with pytest.raises(ValueError, match="must be finite"):
         _update(tmp_path, checkpoint, epoch=1, value=value)
     assert not (tmp_path / "best.json").exists()
+
+
+def test_rollback_rebuilds_checkpoint_ranking(tmp_path: Path) -> None:
+    for epoch, value in enumerate((0.72, 0.81, 0.79, 0.87, 0.91, 0.93)):
+        _update(
+            tmp_path,
+            _checkpoint(tmp_path, epoch),
+            epoch=epoch,
+            value=value,
+            top_k=2,
+        )
+
+    truncate_checkpoint_selection(tmp_path, resume_at=3)
+
+    catalog = json.loads((tmp_path / "catalog.json").read_text(encoding="utf-8"))
+
+    records = catalog["metrics"]["val_ssim"]["records"]
+    assert [record["epoch"] for record in records] == [0, 1, 2]
+
+    ranked = _payload(tmp_path)["metrics"]["val_ssim"]["records"]
+    assert [record["epoch"] for record in ranked] == [1, 2]
+    assert [record["rank"] for record in ranked] == [1, 2]
+
+
+def test_rollback_can_leave_empty_ranking(tmp_path: Path) -> None:
+    _update(
+        tmp_path,
+        _checkpoint(tmp_path, 3),
+        epoch=3,
+        value=0.9,
+    )
+
+    truncate_checkpoint_selection(tmp_path, resume_at=2)
+
+    with pytest.raises(FileNotFoundError):
+        load_best_checkpoint_record(
+            tmp_path,
+            policy="best",
+            metric="val_ssim",
+        )

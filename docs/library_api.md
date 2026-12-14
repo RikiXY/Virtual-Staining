@@ -177,6 +177,10 @@ queues pass their explicit stage selections to this same resolver. Runnable mini
   `config_hash` is optional and, when omitted, checkpoints and `best.json` simply
   carry no config hash. `resume(checkpoint)` restores state and returns the next epoch;
   the caller passes that value to `train(seed, start_epoch=...)`.
+  Starting from scratch requires a run without existing training
+  artifacts. Resuming from an earlier checkpoint truncates subsequent
+  training artifacts when `train()` is called, not when `resume()`
+  loads the checkpoint.
 - Importing these primitives does not initialize CUDA, load a model, open WSI
   readers, import UI packages or inspect project roots.
 

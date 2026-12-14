@@ -124,3 +124,14 @@ def test_train_requires_validation_split_before_dataset_construction(
 
     with pytest.raises(ValueError, match=r"^Manifest has no records for required split 'val'$"):
         train_app.train(config, config_path)
+
+
+def test_train_rejects_existing_run_without_resume(tmp_path: Path) -> None:
+    config_path = _yaml(tmp_path)
+    config = RunConfig.from_yaml(config_path)
+
+    run_root = tmp_path / "results" / "run"
+    run_root.mkdir(parents=True)
+
+    with pytest.raises(FileExistsError):
+        train_app.train(config, config_path)

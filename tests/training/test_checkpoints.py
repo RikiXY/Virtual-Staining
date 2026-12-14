@@ -430,7 +430,11 @@ def test_interrupted_save_publishes_nothing_and_keeps_the_existing_checkpoint(
         with pytest.raises(KeyboardInterrupt):
             manager.save(epoch)
 
-    assert _published(tmp_path) == ["best.json", "ep001.pth"]
+    assert _published(tmp_path) == [
+        "best.json",
+        "catalog.json",
+        "ep001.pth",
+    ]
     assert existing.read_bytes() == original
     _assert_selection_unchanged(tmp_path)
     with pytest.raises(FileNotFoundError):
@@ -446,7 +450,11 @@ def test_state_that_fails_restricted_readback_is_never_published(tmp_path: Path)
     with pytest.raises(CheckpointCompatibilityError, match="weights-only"):
         manager.save(2)
 
-    assert _published(tmp_path) == ["best.json", "ep001.pth"]
+    assert _published(tmp_path) == [
+        "best.json",
+        "catalog.json",
+        "ep001.pth",
+    ]
     assert not (tmp_path / "executed").exists()
     _assert_selection_unchanged(tmp_path)
 

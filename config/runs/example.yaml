@@ -84,7 +84,8 @@ dataset_root: local_workspace/datasets/your_sample
 # Parent of run directories; this run writes to <results_path>/<run_name>/.
 results_path: local_workspace/results
 # Required non-blank string for train/infer/evaluate; optional for prepare-only.
-# Reusing a name reuses (and overwrites) that run directory.
+# Fresh training requires a new run directory.
+# Resume, inference and evaluation can reuse an existing run.
 run_name: example_run
 
 # Optional; default [256, 256]. [width, height] in pixels - width FIRST
@@ -370,6 +371,11 @@ training:
   # Optional; default null = start from scratch. latest = newest epNNN.pth in this run's
   # checkpoints/; otherwise a .pth path, relative paths resolving from
   # <results_path>/<run_name>/checkpoints/ (e.g. ep049.pth).
+
+  # Starting from scratch requires a new run directory.
+  # Resuming from an earlier checkpoint removes subsequent
+  # checkpoints, history records and validation previews.
+  # The checkpoint ranking is rebuilt from catalog.json.
   resume: null
 
   scheduler:

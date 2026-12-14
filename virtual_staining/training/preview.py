@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
@@ -73,3 +74,18 @@ class ValidationPreviewWriter:
                 save_image(
                     denormalize_model_output(image[0]), self.output_dir / f"{stem}_{role}.tif"
                 )
+
+
+def truncate_validation_previews(
+    output_dir: Path,
+    *,
+    resume_at: int,
+) -> None:
+    for path in output_dir.glob("epoch*_batch*_*.tif"):
+        match = re.fullmatch(
+            r"epoch(\d+)_batch\d+_.+\.tif",
+            path.name,
+        )
+
+        if match and path.is_file() and int(match.group(1)) >= resume_at:
+            path.unlink()

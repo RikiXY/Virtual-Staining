@@ -29,6 +29,7 @@ from virtual_staining.data.unpaired import (
     prepared_unpaired_patch_split,
     resolve_domain_collections,
 )
+from virtual_staining.experiment.run_layout import RunLayout
 from virtual_staining.experiment.session import ExperimentSession
 from virtual_staining.models.io_contract import build_model_input_transform
 from virtual_staining.split_contract import TEST_SPLIT, TRAIN_SPLIT, VAL_SPLIT, DatasetSplit
@@ -224,6 +225,10 @@ def train(
     assert config.method is not None
     assert config.training is not None
     training = config.training
+
+    run_root = RunLayout.from_project(config.project).root
+    if training.resume is None:
+        run_root.mkdir(parents=True, exist_ok=False)
 
     with ExperimentSession.open(config=config, config_path=config_path, stage="train") as session:
         seed = training.seed if training.seed is not None else random.randint(0, 2**32 - 1)

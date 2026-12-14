@@ -304,6 +304,7 @@ def test_trainer_runs_the_external_method_with_its_own_objective(tmp_path: Path)
     assert all(row[name] for row in rows for name in columns)
     assert sorted(path.name for path in layout.checkpoints_dir.iterdir()) == [
         "best.json",
+        "catalog.json",
         "ep000.pth",
         "ep001.pth",
     ]

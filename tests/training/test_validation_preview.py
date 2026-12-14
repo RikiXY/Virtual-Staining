@@ -18,7 +18,11 @@ from virtual_staining.methods.pix2pix import Pix2PixMethod
 from virtual_staining.models.io_contract import denormalize_model_output
 from virtual_staining.training import preview as preview_module
 from virtual_staining.training.benchmarking import TrainingBenchmarkRecorder
-from virtual_staining.training.preview import ValidationPreview, ValidationPreviewWriter
+from virtual_staining.training.preview import (
+    ValidationPreview,
+    ValidationPreviewWriter,
+    truncate_validation_previews,
+)
 from virtual_staining.training.trainer import Trainer
 
 _CPU = torch.device("cpu")
@@ -337,3 +341,24 @@ def test_trainer_preview_sink_changes_only_preview_io(
 
     assert enabled == disabled
     assert (enabled_previews, disabled_previews) == (True, False)
+
+
+def test_truncate_validation_previews(tmp_path: Path) -> None:
+    filenames = [
+        "epoch0_batch0_output__HE.tif",
+        "epoch1_batch0_output__HE.tif",
+        "epoch2_batch0_output__HE.tif",
+        "epoch3_batch0_preview.tif",
+        "unrelated.tif",
+    ]
+
+    for name in filenames:
+        (tmp_path / name).touch()
+
+    truncate_validation_previews(tmp_path, resume_at=2)
+
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        "epoch0_batch0_output__HE.tif",
+        "epoch1_batch0_output__HE.tif",
+        "unrelated.tif",
+    ]
