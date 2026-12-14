@@ -156,6 +156,8 @@ def build_dataset_fingerprint_metadata(
     dataset_root_resolved = str(dataset_root.resolve())
     semantic_config = json.loads(json.dumps(preprocessing_config))
     preprocessing_hash = sha256_json(semantic_config)
+    assignment_file = semantic_config.get("split", {}).get("assignment_file")
+    assignment_sha256 = sha256_file(dataset_root / assignment_file) if assignment_file else None
     fingerprint_payload = {
         "dataset_root": dataset_root_resolved,
         "preprocessing": semantic_config,
@@ -163,6 +165,8 @@ def build_dataset_fingerprint_metadata(
         "files": files,
         "schema_version": MANIFEST_SCHEMA_VERSION,
     }
+    if assignment_sha256 is not None:
+        fingerprint_payload["assignment_sha256"] = assignment_sha256
     registration: dict[str, Any] = (
         {"registration": registration_backend.metadata} if registration_backend else {}
     )
@@ -182,6 +186,7 @@ def build_dataset_fingerprint_metadata(
         "preprocessing_sha256": preprocessing_hash,
         "canonical_inventory_sha256": canonical_inventory_hash,
         "raw_inventory_sha256": raw_inventory_sha256,
+        "assignment_sha256": assignment_sha256,
         "files": files,
     }
 

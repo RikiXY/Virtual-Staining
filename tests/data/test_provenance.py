@@ -94,3 +94,41 @@ def test_each_asset_and_mask_changes_fingerprint(tmp_path: Path) -> None:
     reordered_targets = (SlideSet("S1", sets[0].inputs, sets[0].targets[::-1], "LF"),)
     assert _fingerprint(tmp_path, reordered_targets) != baseline
     assert _canonical_set_payload(sets)[0]["targets"][1]["mask_path"] == "pas-mask"
+
+
+def test_split_assignment_changes_fingerprint(tmp_path: Path) -> None:
+    sets = _sets(tmp_path)
+    assignment = tmp_path / "splits.csv"
+
+    assignment.write_text(
+        "group_id,unit,split\nP1,patient,train\n",
+        encoding="utf-8",
+    )
+
+    config = {
+        "split": {
+            "unit": "patient",
+            "assignment_file": "splits.csv",
+        }
+    }
+
+    first = build_dataset_fingerprint_metadata(
+        dataset_root=tmp_path,
+        preprocessing_config=config,
+        slide_sets=sets,
+    )
+
+    assignment.write_text(
+        "group_id,unit,split\nP1,patient,test\n",
+        encoding="utf-8",
+    )
+
+    second = build_dataset_fingerprint_metadata(
+        dataset_root=tmp_path,
+        preprocessing_config=config,
+        slide_sets=sets,
+    )
+
+    assert first["fingerprint"] != second["fingerprint"]
+    assert first["assignment_sha256"] != second["assignment_sha256"]
+    assert second["assignment_sha256"] == sha256_file(assignment)
